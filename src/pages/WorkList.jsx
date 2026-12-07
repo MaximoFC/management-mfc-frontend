@@ -1,7 +1,17 @@
 import { bikeLabel } from "../utils/bikes";
 import Layout from "../components/Layout";
 import { useEffect, useMemo, useState } from "react";
-import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
 import { fetchBudgets, updateBudgetState } from "../services/budgetService";
 import WarrantyModal from "../components/WarrantyModal";
 import api from "../services/api";
@@ -15,7 +25,6 @@ import { LoadingDots } from "../components/ui-primitives";
 import { FiClock, FiPackage, FiDollarSign, FiPrinter, FiFileText } from "react-icons/fi";
 
 const STATES = ["iniciado", "en proceso", "terminado", "pagado", "retirado"];
-const WARRANTY_STATES = ["terminado", "pagado", "retirado"];
 const STATE_LABELS = {
   iniciado: "Iniciado",
   "en proceso": "En proceso",
@@ -32,7 +41,42 @@ const STATE_COLORS = {
   retirado: "bg-gray-50 border-gray-200 text-gray-600",
 };
 
+// Detecta el destino por la posición del puntero (como Trello), no por el centro de la tarjeta
+const DropZone = ({ id, className, children }) => {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <div ref={setNodeRef} className={className(isOver)}>
+      {children(isOver)}
+    </div>
+  );
+};
+
+const DraggableCard = ({ budget, from, disabled, children }) => {
+  const { setNodeRef, attributes, listeners, isDragging } = useDraggable({
+    id: budget._id,
+    data: { budget, from },
+    disabled,
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      className={`rounded-xl outline-none transition-opacity ${isDragging ? "opacity-30" : ""}`}
+    >
+      {children}
+    </div>
+  );
+};
+
 const WorkList = () => {
+  const [dragging, setDragging] = useState(null);
+  // Mouse: arrastra tras moverse 6px (los clics en botones siguen funcionando).
+  // Touch: mantener presionado para no romper el scroll del celular.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } })
+  );
   const [editBudget, setEditBudget] = useState(null);
   const [pendingMove, setPendingMove] = useState(null);
   // Trabajo que se está moviendo / documento que se está generando: bloquea repetir la acción
@@ -215,12 +259,11 @@ const WorkList = () => {
     }
   };
 
-  const onDragEnd = (result) => {
-    const { source, destination, draggableId } = result;
-    if (!destination || source.droppableId === destination.droppableId) return;
-
-    const budget = columns[source.droppableId].find((b) => b._id === draggableId);
-    if (budget) requestMove(budget, source.droppableId, destination.droppableId);
+  const onDragEnd = ({ active, over }) => {
+    setDragging(null);
+    if (!over) return;
+    const { budget, from } = active.data.current;
+    requestMove(budget, from, over.id);
   };
 
   // Usado al arrastrar (escritorio) y desde el selector "Mover a…" (celular)
@@ -232,9 +275,13 @@ const WorkList = () => {
       return;
     }
 
-    // Al terminar, cobrar o retirar se ofrece dar garantía si todavía no se dio
+    // Se ofrece garantía solo cuando el trabajo llega a "terminado" o lo saltea
+    // (ej. en proceso -> pagado/retirado). Pagado -> retirado no la ofrece.
+    const done = STATES.indexOf("terminado");
     const canGiveWarranty =
-      WARRANTY_STATES.includes(to) && (budget.services || []).some((s) => !s.warranty?.hasWarranty);
+      STATES.indexOf(from) < done &&
+      STATES.indexOf(to) >= done &&
+      (budget.services || []).some((s) => !s.warranty?.hasWarranty);
 
     if (canGiveWarranty) {
       setPendingMove({ budget, from, to });
@@ -379,42 +426,77 @@ const WorkList = () => {
         </div>
 
         <p className="text-xs text-gray-500 md:hidden">Deslizá para ver las columnas. Usá “Mover a…” en cada trabajo para cambiar su estado.</p>
-        <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 md:mx-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:px-0 md:py-4 xl:grid-cols-4">
-          <DragDropContext onDragEnd={onDragEnd}>
-            {STATES.filter((s) => s !== "retirado").map((state) => (
-              <Droppable key={state} droppableId={state}>
-                {(provided) => (
-                  <div
-                    ref={provided.innerRef}
-                    {...provided.droppableProps}
-                    className={`w-[85vw] max-w-sm shrink-0 snap-start rounded-xl p-4 shadow-sm flex flex-col border md:w-full md:max-w-none ${STATE_COLORS[state]}`}
-                  >
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-black/5">
-                      <h3 className="font-semibold text-sm">
-                        {STATE_LABELS[state]}
-                      </h3>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={pointerWithin}
+          onDragStart={({ active }) => setDragging(active.data.current)}
+          onDragCancel={() => setDragging(null)}
+          onDragEnd={onDragEnd}
+        >
+          {/* Zona de retiro: fija arriba al hacer scroll, siempre alcanzable */}
+          <DropZone
+            id="retirado"
+            className={(isOver) =>
+              `hidden md:flex sticky top-2 z-20 h-16 items-center justify-center gap-2 rounded-xl border-2 border-dashed text-sm font-medium transition-all ${
+                isOver
+                  ? "scale-[1.01] border-gray-700 bg-gray-800 text-white shadow-lg"
+                  : dragging
+                  ? "border-gray-400 bg-gray-100 text-gray-700 shadow-md"
+                  : "border-gray-300 bg-gray-50 text-gray-500"
+              }`
+            }
+          >
+            {(isOver) => (
+              <>
+                <FiPackage />
+                {isOver ? "Soltá para marcar como retirado" : "Arrastrá un trabajo acá cuando el cliente lo retire"}
+              </>
+            )}
+          </DropZone>
 
-                      <span className="text-xs font-semibold px-2 py-1 rounded-full bg-white/60">
-                        {columns[state].length}
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-3 overflow-y-auto max-h-[calc(100vh-320px)] pr-1">
-                      {columns[state].filter(matchesSearch).map((budget, idx) => (
-
-                        <Draggable
-                          key={budget._id}
-                          draggableId={budget._id}
-                          index={idx}
-                          isDragDisabled={!!movingId}
-                        >
-                          {(provided, snapshot) => (
+          <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 md:mx-0 md:grid md:grid-cols-2 md:items-start md:overflow-visible md:px-0 xl:grid-cols-4">
+            {STATES.filter((s) => s !== "retirado").map((state) => {
+              const visible = columns[state].filter(matchesSearch);
+              const isSource = dragging?.from === state;
+              const isBackwards = dragging && STATES.indexOf(state) < STATES.indexOf(dragging.from);
+              return (
+                <DropZone
+                  key={state}
+                  id={state}
+                  className={(isOver) =>
+                    `w-[85vw] max-w-sm shrink-0 snap-start rounded-xl border shadow-sm flex flex-col transition-all md:w-full md:max-w-none ${STATE_COLORS[state]} ${
+                      isOver && !isSource
+                        ? isBackwards
+                          ? "ring-2 ring-red-300 opacity-70"
+                          : "ring-2 ring-offset-2 ring-current"
+                        : ""
+                    } ${dragging && isBackwards && !isOver ? "opacity-60" : ""}`
+                  }
+                >
+                  {(isOver) => (
+                    <>
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-black/5">
+                        <h3 className="font-semibold text-sm">{STATE_LABELS[state]}</h3>
+                        <span className="text-xs font-semibold px-2 py-1 rounded-full bg-white/60">
+                          {columns[state].length}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-3 p-3 min-h-32 overflow-y-auto max-h-[calc(100vh-360px)]">
+                        {isOver && !isSource && (
+                          <div className="rounded-xl border-2 border-dashed border-current py-4 text-center text-xs font-medium opacity-80">
+                            {isBackwards ? "No se puede volver a un estado anterior" : `Soltar en "${STATE_LABELS[state]}"`}
+                          </div>
+                        )}
+                        {visible.length === 0 && !isOver && (
+                          <p className="py-6 text-center text-xs opacity-70">
+                            {searchTerm ? "Sin resultados" : "Sin trabajos"}
+                          </p>
+                        )}
+                        {visible.map((budget) => (
+                          <DraggableCard key={budget._id} budget={budget} from={state} disabled={!!movingId}>
                             <div
-                              ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              {...provided.dragHandleProps}
-                              className={`relative p-4 bg-white rounded-xl shadow-sm border border-gray-200
-                                ${movingId ? "cursor-wait" : "cursor-grab active:cursor-grabbing"} transition
-                                ${snapshot.isDragging ? "ring-2 ring-blue-300" : ""}`}
+                              className={`relative p-4 bg-white rounded-xl shadow-sm border border-gray-200 hover:border-gray-300 hover:shadow-md transition
+                                ${movingId ? "cursor-wait" : "cursor-grab active:cursor-grabbing"}`}
                             >
                               {movingId === budget._id && (
                                 <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-white/80 text-sm font-medium text-gray-700">
@@ -512,47 +594,32 @@ const WorkList = () => {
                                 </button>
                               </div>
                             </div>
-                          )}
-                        </Draggable>
-                      ))}
-                    </div>
-                    {provided.placeholder}
-                  </div>
-                )}
-              </Droppable>
-            ))}
+                          </DraggableCard>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </DropZone>
+              );
+            })}
+          </div>
 
-            {/* Zona de retiro */}
-            <Droppable droppableId="retirado">
-              {(provided, snapshot) => (
-                <div
-                  ref={provided.innerRef}
-                  {...provided.droppableProps}
-                  className={`hidden md:flex items-center justify-center 
-                  w-12 min-w-[48px] h-40 self-start 
-                  rounded-md border-2 border-dashed
-                  ${
-                    snapshot.isDraggingOver
-                      ? "bg-gray-300 border-gray-500"
-                      : "bg-gray-200 border-gray-400"
-                  }`}
-                >
-                  <span
-                    className="text-sm font-semibold text-gray-700"
-                    style={{
-                      writingMode: "vertical-rl",
-                      transform: "rotate(180deg)",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Retirado
-                  </span>
-                  {provided.placeholder}
-                </div>
-              )}
-            </Droppable>
-          </DragDropContext>
-        </div>
+          {/* Vista previa compacta que sigue al puntero */}
+          <DragOverlay dropAnimation={null}>
+            {dragging && (
+              <div className="w-64 rotate-2 cursor-grabbing rounded-xl border border-gray-200 bg-white p-3 shadow-2xl">
+                <p className="font-semibold text-gray-900 truncate">
+                  {dragging.budget.bike_id?.current_owner_id?.name || "-"}{" "}
+                  {dragging.budget.bike_id?.current_owner_id?.surname || ""}
+                </p>
+                <p className="text-sm text-gray-500 truncate">{bikeLabel(dragging.budget.bike_id)}</p>
+                <p className="mt-1 text-sm font-semibold text-green-600">
+                  ${dragging.budget.total_ars?.toLocaleString("es-AR")}
+                </p>
+              </div>
+            )}
+          </DragOverlay>
+        </DndContext>
 
         {pendingMove && (
           <WarrantyModal
