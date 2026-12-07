@@ -12,6 +12,7 @@ export const SPARE_TYPES = [
     "Cambios, descarrilador y manijas",
     "Cubiertas",
     "Ejes, cierres y espigas",
+    "Electrónicos",
     "Engranajes",
     "Manubrios",
     "Frenos",
