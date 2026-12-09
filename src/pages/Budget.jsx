@@ -1,14 +1,17 @@
 import { bikeLabel } from "../utils/bikes";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Layout from "../components/Layout";
 import BudgetModal from "../components/BudgetModal";
 import AddServiceModal from "../components/AddServiceModal";
+import Modal from "../components/Modal";
+import SpareForm from "../components/SpareForm";
+import { useInventoryStore } from "../store/useInventoryStore";
 import WarrantyMatchModal from "../components/WarrantyMatchModal";
 import { fetchDollarRate } from "../services/utilsService";
 import { fetchClients } from "../services/clientService";
 import { fetchBikesByClient } from "../services/bikeService";
 import { searchServices, deleteService } from "../services/serviceService";
-import { searchBikepartsPage } from "../services/bikepartService";
+import { searchBikepartsPage, createBikepart } from "../services/bikepartService";
 import { useRemoteList } from "../hooks/useRemoteList";
 import { confirmToast } from "../components/ConfirmToast";
 import { createBudget, getActiveWarranties, generateBudgetPdf } from "../services/budgetService";
@@ -118,6 +121,11 @@ const Budget = () => {
 
   const [showModal, setShowModal] = useState(false);
   const [showAddService, setShowAddService] = useState(false);
+  // Alta rápida de repuesto sin salir del presupuesto (mismo formulario que el inventario)
+  const [showAddPart, setShowAddPart] = useState(false);
+  const [partSaving, setPartSaving] = useState(false);
+  const partFormRef = useRef(null);
+  const addInventoryPart = useInventoryStore((s) => s.addPart);
   const [editingService, setEditingService] = useState(null);
   const [showWarrantyModal, setShowWarrantyModal] = useState(false);
   const [warrantyMatches, setWarrantyMatches] = useState([]);
@@ -298,6 +306,24 @@ const Budget = () => {
     servicesList.reload();
   };
 
+  const handleAddPart = async (data) => {
+    if (partSaving) return;
+    setPartSaving(true);
+    try {
+      const newPart = await createBikepart(data);
+      addInventoryPart(newPart);
+      partsList.reload();
+      addBikepart(newPart);
+      setSearchTerm("");
+      setShowAddPart(false);
+      toast.success("Repuesto agregado");
+    } catch (err) {
+      toast.error(err?.error || err?.message || "No se pudo agregar el repuesto");
+    } finally {
+      setPartSaving(false);
+    }
+  };
+
   const handleAddServiceSuccess = (newService) => {
     servicesList.reload();
     if (!selectedServices.some((s) => s._id === newService._id)) toggleService(newService);
@@ -389,6 +415,12 @@ const Budget = () => {
                   <Button size="sm" variant="outline" onClick={() => setShowAddService(true)}>
                     <FiPlus className="h-4 w-4" />
                     Nuevo servicio
+                  </Button>
+                )}
+                {tab === "parts" && (
+                  <Button size="sm" variant="outline" onClick={() => setShowAddPart(true)}>
+                    <FiPlus className="h-4 w-4" />
+                    Nuevo repuesto
                   </Button>
                 )}
               </div>
@@ -743,6 +775,18 @@ const Budget = () => {
 
       {showAddService && (
         <AddServiceModal onClose={() => setShowAddService(false)} onSuccess={handleAddServiceSuccess} />
+      )}
+
+      {showAddPart && (
+        <Modal
+          title="Agregar repuesto"
+          onClose={() => setShowAddPart(false)}
+          onConfirm={() => partFormRef.current?.requestSubmit()}
+          loading={partSaving}
+          confirmText="Agregar"
+        >
+          <SpareForm mode="create" onSubmit={handleAddPart} formRef={partFormRef} />
+        </Modal>
       )}
     </Layout>
   );
