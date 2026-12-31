@@ -115,7 +115,7 @@ const Warranties = () => {
                     <input
                         type="text"
                         aria-label="Buscar garantía"
-                        placeholder="Buscar por cliente, bicicleta o servicio..."
+                        placeholder="Buscar por cliente, bicicleta, parte o servicio..."
                         className="h-12 w-full rounded-xl border border-gray-300 bg-white pl-11 pr-4 outline-none focus:ring-2 focus:ring-gray-200"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
@@ -127,7 +127,7 @@ const Warranties = () => {
                         <thead className="border-b border-gray-200">
                             <tr className="text-left text-sm font-semibold text-gray-700">
                                 <th className="px-4 py-4">Cliente</th>
-                                <th className="px-4 py-4">Bicicleta</th>
+                                <th className="px-4 py-4">Bicicleta o parte</th>
                                 <th className="px-4 py-4">Servicio cubierto</th>
                                 <th className="px-4 py-4">Vigencia</th>
                                 <th className="px-4 py-4">Próxima revisión</th>

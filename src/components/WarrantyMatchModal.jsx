@@ -17,7 +17,7 @@ export default function WarrantyMatchModal({ warranties, onApply, onCancel }) {
             cancelText="No aplicar"
         >
             <p className="text-sm text-gray-500">
-                Esta bicicleta tiene garantía vigente para estos servicios. Los que marques se cobran $0.
+                Hay garantía vigente para estos servicios. Los que marques se cobran $0.
             </p>
             <ul className="space-y-2">
                 {warranties.map((w) => (
