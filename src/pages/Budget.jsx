@@ -5,6 +5,7 @@ import BudgetModal from "../components/BudgetModal";
 import AddServiceModal from "../components/AddServiceModal";
 import Modal from "../components/Modal";
 import SpareForm from "../components/SpareForm";
+import OneOffPartForm from "../components/OneOffPartForm";
 import { useInventoryStore } from "../store/useInventoryStore";
 import WarrantyMatchModal from "../components/WarrantyMatchModal";
 import { fetchDollarRate } from "../services/utilsService";
@@ -110,6 +111,7 @@ const Budget = () => {
   const setCoveredServices = useBudgetStore((s) => s.setCoveredServices);
   const selectedBikeparts = useBudgetStore((s) => s.selectedBikeparts);
   const addBikepart = useBudgetStore((s) => s.addBikepart);
+  const addOneOffPart = useBudgetStore((s) => s.addOneOffPart);
   const updateBikepartAmount = useBudgetStore((s) => s.updateBikepartAmount);
   const removeBikepart = useBudgetStore((s) => s.removeBikepart);
   const clearBudget = useBudgetStore((s) => s.clearBudget);
@@ -154,7 +156,7 @@ const Budget = () => {
     let mounted = true;
     fetchBikesByClient(clientId)
       .then((res) => mounted && setBikes(Array.isArray(res) ? res : []))
-      .catch(() => mounted && toast.error("No se pudieron cargar las bicicletas"));
+      .catch(() => mounted && toast.error("No se pudieron cargar las bicicletas y partes"));
     return () => {
       mounted = false;
     };
@@ -227,7 +229,11 @@ const Budget = () => {
       await createBudget({
         bike_id: bikeId,
         services: selectedServices.map((s) => ({ service_id: s._id })),
-        bikeparts: selectedBikeparts.map((bp) => ({ bikepart_id: bp.bikepart_id, amount: bp.amount })),
+        bikeparts: selectedBikeparts.map((bp) =>
+          bp.part?.oneOff
+            ? { description: bp.part.description, unit_price: bp.part.price, amount: bp.amount }
+            : { bikepart_id: bp.bikepart_id, amount: bp.amount }
+        ),
         applyWarranty: coveredServices,
       });
       toast.success("Presupuesto generado con éxito");
@@ -241,7 +247,7 @@ const Budget = () => {
   // Antes de confirmar, ofrecer las garantías vigentes de la bici para los servicios elegidos
   const handleGenerateBudget = async () => {
     if (!clientId || !bikeId) {
-      toast.warning("Seleccioná cliente y bicicleta");
+      toast.warning("Seleccioná cliente y bicicleta o parte");
       return;
     }
     if (!selectedServices.length && !selectedBikeparts.length) {
@@ -345,7 +351,7 @@ const Budget = () => {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Crear presupuesto</h1>
-            <p className="mt-1 text-gray-500">Elegí cliente, bicicleta, servicios y repuestos</p>
+            <p className="mt-1 text-gray-500">Elegí cliente, bicicleta o parte, servicios y repuestos</p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Button variant="outline" onClick={handleDownloadPdf} disabled={isEmpty} loading={downloadingPdf}>
@@ -382,7 +388,7 @@ const Budget = () => {
             </div>
             <div>
               <label htmlFor="budget-bike" className="mb-1 block text-sm font-medium text-gray-700">
-                Bicicleta
+                Bicicleta o parte
               </label>
               <select
                 id="budget-bike"
@@ -391,7 +397,7 @@ const Budget = () => {
                 onChange={(e) => setBikeId(e.target.value || null)}
                 disabled={!clientId}
               >
-                <option value="">{clientId ? "Seleccioná bicicleta" : "Primero elegí un cliente"}</option>
+                <option value="">{clientId ? "Seleccioná bicicleta o parte" : "Primero elegí un cliente"}</option>
                 {bikes.map((b) => (
                   <option key={b._id} value={b._id}>
                     {bikeLabel(b)}
@@ -672,7 +678,7 @@ const Budget = () => {
                       <div className="min-w-0 flex-1 basis-40">
                         <p className="font-medium text-gray-900">{part.description}</p>
                         <p className="text-xs text-gray-500">
-                          {formatPartPrice(part)} c/u · stock {part.stock}
+                          {formatPartPrice(part)} c/u · {part.oneOff ? "por única vez" : `stock ${part.stock}`}
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
@@ -701,6 +707,8 @@ const Budget = () => {
                   );
                 })}
               </div>
+
+              <OneOffPartForm onAdd={addOneOffPart} />
 
               {!isEmpty && (
                 <div className="flex items-end justify-between border-t border-gray-100 pt-4">

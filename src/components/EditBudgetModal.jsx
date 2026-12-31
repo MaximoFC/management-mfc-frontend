@@ -68,7 +68,9 @@ const EditBudgetModal = ({ budget, onClose, onSave }) => {
 
     setParts(
       (budget.parts || []).map((p) => ({
-        _id: p.bikepart_id?._id || p.bikepart_id || p._id || "",
+        _id: p.bikepart_id?._id || p.bikepart_id || "",
+        // Sin repuesto de inventario (o ya borrado del inventario): se edita a mano
+        oneOff: !p.bikepart_id,
         description: p.description || p.bikepart_id?.description || "",
         price: Number(p.unit_price ?? 0),
         currency: p.currency || "USD",
@@ -116,6 +118,12 @@ const EditBudgetModal = ({ budget, onClose, onSave }) => {
   const addPart = () =>
     setParts((prev) => [...prev, { _id: "", description: "", price: 0, currency: "USD", amount: 1 }]);
 
+  const addOneOffPart = () =>
+    setParts((prev) => [...prev, { _id: "", oneOff: true, description: "", price: "", currency: "ARS", amount: 1 }]);
+
+  const updateOneOffPart = (index, changes) =>
+    setParts((prev) => prev.map((p, i) => (i === index ? { ...p, ...changes } : p)));
+
   const updatePart = (index, part) => {
     setParts((prev) => {
       const updated = [...prev];
@@ -161,15 +169,25 @@ const EditBudgetModal = ({ budget, onClose, onSave }) => {
   // Las filas agregadas sin elegir servicio/repuesto se ignoran
   const handleConfirm = async () => {
     if (saving) return;
-    if (parts.some((p) => p._id && !(Number(p.amount) >= 1))) {
+    if (parts.some((p) => (p._id || p.oneOff) && !(Number(p.amount) >= 1))) {
       toast.warning("Revisá las cantidades de los repuestos");
+      return;
+    }
+    if (parts.some((p) => p.oneOff && (!p.description.trim() || p.price === "" || !(Number(p.price) >= 0)))) {
+      toast.warning("Completá descripción y precio de los repuestos por única vez");
       return;
     }
     setSaving(true);
     try {
       await onSave({
         services: services.filter((s) => s._id).map((s) => ({ service_id: s._id })),
-        bikeparts: parts.filter((p) => p._id).map((p) => ({ bikepart_id: p._id, amount: Number(p.amount) })),
+        bikeparts: parts
+          .filter((p) => p._id || p.oneOff)
+          .map((p) =>
+            p.oneOff
+              ? { description: p.description.trim(), unit_price: Number(p.price), currency: p.currency, amount: Number(p.amount) }
+              : { bikepart_id: p._id, amount: Number(p.amount) }
+          ),
       });
     } finally {
       setSaving(false);
@@ -261,7 +279,7 @@ const EditBudgetModal = ({ budget, onClose, onSave }) => {
               return (
                 <div key={idx} className="flex flex-col gap-3 rounded-xl border border-gray-200 p-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-gray-500">Repuesto</span>
+                    <span className="text-sm font-medium text-gray-500">{p.oneOff ? "Repuesto por única vez" : "Repuesto"}</span>
                     <Button
                       type="button"
                       size="icon"
@@ -274,6 +292,14 @@ const EditBudgetModal = ({ budget, onClose, onSave }) => {
                     </Button>
                   </div>
 
+                  {p.oneOff ? (
+                    <Input
+                      placeholder="Descripción del repuesto"
+                      aria-label="Descripción del repuesto"
+                      value={p.description}
+                      onChange={(e) => updateOneOffPart(idx, { description: e.target.value })}
+                    />
+                  ) : (
                   <SearchSelectRow
                     placeholder="Buscar por código o descripción..."
                     displayValue={p._id ? [p.code, p.description].filter(Boolean).join(" - ") : ""}
@@ -296,10 +322,23 @@ const EditBudgetModal = ({ budget, onClose, onSave }) => {
                       </>
                     )}
                   />
+                  )}
 
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-gray-500">Precio unitario</span>
-                    <span>{formatARS(unitPrice)}</span>
+                    <span className="text-gray-500">Precio unitario{p.oneOff && ` (${p.currency})`}</span>
+                    {p.oneOff ? (
+                      <Input
+                        type="number"
+                        min="0"
+                        step="any"
+                        aria-label="Precio unitario"
+                        className="w-32 text-right"
+                        value={p.price}
+                        onChange={(e) => updateOneOffPart(idx, { price: e.target.value })}
+                      />
+                    ) : (
+                      <span>{formatARS(unitPrice)}</span>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between text-sm">
@@ -330,6 +369,10 @@ const EditBudgetModal = ({ budget, onClose, onSave }) => {
             <Button type="button" variant="outline" className="w-full gap-2" onClick={addPart}>
               <FiPlus className="h-4 w-4" />
               Agregar repuesto
+            </Button>
+            <Button type="button" variant="outline" className="w-full gap-2" onClick={addOneOffPart}>
+              <FiPlus className="h-4 w-4" />
+              Agregar repuesto por única vez
             </Button>
           </CardContent>
         </Card>

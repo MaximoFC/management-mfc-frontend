@@ -238,7 +238,7 @@ const SideActions = ({ pendientes, isAdmin }) => (
         Pendientes de retiro
       </h2>
       {pendientes.length === 0 ? (
-        <p className="text-gray-500">No hay bicicletas pendientes.</p>
+        <p className="text-gray-500">No hay trabajos pendientes de retiro.</p>
       ) : (
         pendientes.map((b, i) => {
           const client = b.bike_id?.current_owner_id;

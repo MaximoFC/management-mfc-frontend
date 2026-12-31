@@ -82,7 +82,7 @@ const WorkList = () => {
   // Trabajo que se está moviendo / documento que se está generando: bloquea repetir la acción
   const [movingId, setMovingId] = useState(null);
   const [printing, setPrinting] = useState(null);
-  const searchTerm = useGlobalSearch("Buscar trabajo por cliente, bici o servicio").trim().toLowerCase();
+  const searchTerm = useGlobalSearch("Buscar trabajo por cliente, bici, parte o servicio").trim().toLowerCase();
 
   const matchesSearch = (budget) => {
     if (!searchTerm) return true;
@@ -90,6 +90,7 @@ const WorkList = () => {
     return [
       owner?.name,
       owner?.surname,
+      budget.bike_id?.component_type,
       budget.bike_id?.brand,
       budget.bike_id?.model,
       ...(budget.services || []).map((s) => s.name),
@@ -178,20 +179,6 @@ const WorkList = () => {
                 name: found?.name ?? found?.service_id?.name ?? s.name ?? "",
                 description:
                   found?.description ?? found?.service_id?.description ?? "",
-              };
-            }),
-
-            parts: updatedBudget.parts.map((p) => {
-              const found = b.parts.find(
-                (x) => String(x.bikepart_id?._id) === String(p.bikepart_id)
-              );
-              return {
-                ...p,
-                bikepart_id: {
-                  ...p.bikepart_id,
-                  description:
-                    found?.bikepart_id?.description ?? p.description ?? "",
-                },
               };
             }),
           };
@@ -340,6 +327,7 @@ const WorkList = () => {
           mobileNum: budget.bike_id?.current_owner_id?.mobileNum?.trim() || "-",
         },
         bike: {
+          component_type: budget.bike_id?.component_type,
           brand: budget.bike_id?.brand || "-",
           model: budget.bike_id?.model || "-",
           color: budget.bike_id?.color || "-",
@@ -540,7 +528,7 @@ const WorkList = () => {
                                 <ul className="list-disc ml-4 text-xs">
                                   {(budget.parts || []).slice(0, 2).map((p, i) => (
                                     <li key={i}>
-                                      {p.bikepart_id?.description} (x{p.amount})
+                                      {p.description || p.bikepart_id?.description} (x{p.amount})
                                     </li>
                                   ))}
                                 </ul>

@@ -87,7 +87,7 @@ const BudgetDetail = () => {
         <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
           {[
             ["Cliente", owner ? `${owner.name} ${owner.surname}` : "-", owner?.mobileNum],
-            ["Bicicleta", bikeLabel(budget.bike_id)],
+            [budget.bike_id?.component_type ? "Parte" : "Bicicleta", bikeLabel(budget.bike_id)],
             ["Estado", budget.state],
             ["Total", formatARS(budget.total_ars), budget.total_usd ? `Incluye USD ${budget.total_usd}` : null],
           ].map(([title, value, subtitle]) => (

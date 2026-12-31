@@ -96,6 +96,23 @@ export const useBudgetStore = create(
                     };
                 }),
             
+            // Repuesto por única vez: solo vive en este presupuesto, no en el inventario.
+            // Usa un id local para compartir cantidad/quitar/totales con los demás.
+            addOneOffPart: ({ description, price, amount }) =>
+                set((state) => {
+                    const id = `one-off-${Date.now()}`;
+                    return {
+                        selectedBikeparts: [
+                            ...state.selectedBikeparts,
+                            {
+                                bikepart_id: id,
+                                amount,
+                                part: { _id: id, description, price, currency: "ARS", oneOff: true },
+                            },
+                        ],
+                    };
+                }),
+
             updateBikepartAmount: (id, amount) =>
                 set((state) => ({
                     selectedBikeparts: state.selectedBikeparts.map((p) =>

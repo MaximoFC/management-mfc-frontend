@@ -9,6 +9,7 @@ import { updateClient as updateClientService, fetchClientById } from "../service
 import { fetchBudgetsByClient } from "../services/budgetService"; // traer presupuestos
 import { formatARS, getServicePriceARS } from "../components/budgetPricing";
 import { LoadingDots } from "../components/ui-primitives";
+import { bikeLabel } from "../utils/bikes";
 
 const ITEMS_PER_PAGE = 5;
 
@@ -165,17 +166,17 @@ const ClientDetail = () => {
         </button>
 
         <div className="mt-6 flex justify-between items-center gap-3">
-          <h3 className="text-xl font-semibold">Bicicletas</h3>
+          <h3 className="text-xl font-semibold">Bicicletas y partes</h3>
           <button
             onClick={() => setShowModal(true)}
             className="h-10 shrink-0 bg-red-500 hover:bg-red-700 text-white px-4 rounded-xl cursor-pointer"
           >
-            + Agregar bicicleta
+            + Agregar
           </button>
         </div>
 
         {clientBikes.length === 0 ? (
-          <p className="text-gray-600">Sin bicicletas registradas.</p>
+          <p className="text-gray-600">Sin bicicletas ni partes registradas.</p>
         ) : (
           <div className="mt-4 flex flex-wrap gap-2">
             {clientBikes.map((bike) => (
@@ -201,8 +202,8 @@ const ClientDetail = () => {
               >
                 <button
                   type="button"
-                  aria-label={`Editar ${bike.brand} ${bike.model}`}
-                  title="Editar bicicleta"
+                  aria-label={`Editar ${bikeLabel(bike)}`}
+                  title="Editar"
                   className="absolute right-3 top-3 cursor-pointer text-gray-400 hover:text-gray-800"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -211,6 +212,9 @@ const ClientDetail = () => {
                 >
                   <FiEdit2 className="h-4 w-4" />
                 </button>
+                {bike.component_type && (
+                  <p className="text-xs font-medium text-red-600">{bike.component_type}</p>
+                )}
                 <h4 className="pr-6">
                   {bike.brand} {bike.model} {bike.color && `(${bike.color})`}
                 </h4>

@@ -40,7 +40,9 @@ const ClientList = () => {
 
 
   // --- Cálculos estadísticos ---
-  const totalBikes = clients.reduce((sum, c) => sum + c.bikes.length, 0);
+  const items = clients.flatMap((c) => c.bikes);
+  const totalParts = items.filter((b) => b.component_type).length;
+  const totalBikes = items.length - totalParts;
   const now = new Date();
   const recentClients = clients.filter((c) => {
     const created = new Date(c.createdAt);
@@ -58,22 +60,31 @@ const ClientList = () => {
 
   const stats = [
     { title: "Clientes", value: clients.length, subtitle: "Registrados en el sistema", color: "text-gray-900", bg: "bg-red-100 text-red-500", icon: <FiUsers /> },
-    { title: "Bicicletas", value: totalBikes, subtitle: "En el registro", color: "text-blue-500", bg: "bg-blue-100 text-blue-500", icon: <FaBicycle /> },
+    { title: "Bicicletas", value: totalBikes, subtitle: totalParts ? `Y ${totalParts} ${totalParts === 1 ? "parte" : "partes"}` : "En el registro", color: "text-blue-500", bg: "bg-blue-100 text-blue-500", icon: <FaBicycle /> },
     { title: "Nuevos", value: recentClients, subtitle: "Últimos 30 días", color: "text-green-600", bg: "bg-green-100 text-green-600", icon: <FiUserPlus /> },
   ];
 
+  const countLabel = (list) => {
+    const parts = list.filter((b) => b.component_type).length;
+    const bikes = list.length - parts;
+    return [
+      bikes && `${bikes} ${bikes === 1 ? "bicicleta" : "bicicletas"}`,
+      parts && `${parts} ${parts === 1 ? "parte" : "partes"}`,
+    ].filter(Boolean).join(" · ");
+  };
+
   const bikesSummary = (c) =>
     c.bikes.length === 0 ? (
-      <span className="text-xs px-3 py-1 rounded-full border border-gray-200 text-gray-500">Sin bicicletas</span>
+      <span className="text-xs px-3 py-1 rounded-full border border-gray-200 text-gray-500">Sin bicicletas ni partes</span>
     ) : c.bikes.length === 1 ? (
       <span className="flex min-w-0 items-center gap-2 text-sm text-gray-700">
         <FaBicycle className="shrink-0 text-blue-500 text-sm" />
-        <span className="truncate">{c.bikes[0].brand} {c.bikes[0].model}</span>
+        <span className="truncate">{[c.bikes[0].component_type, c.bikes[0].brand, c.bikes[0].model].filter(Boolean).join(" ")}</span>
       </span>
     ) : (
       <span className="inline-flex items-center gap-1 text-xs px-3 py-1 rounded-full bg-blue-100 text-blue-600 font-medium">
         <FaBicycle className="text-xs" />
-        {c.bikes.length} bicicletas
+        {countLabel(c.bikes)}
       </span>
     );
 
@@ -129,7 +140,7 @@ const ClientList = () => {
             <div className="hidden md:grid grid-cols-3 px-6 py-4 text-xs font-semibold text-gray-400 border-b border-gray-100">
               <span>CLIENTE</span>
               <span>TELÉFONO</span>
-              <span>BICICLETAS</span>
+              <span>BICICLETAS Y PARTES</span>
             </div>
 
             <ul className="divide-y divide-gray-100">
